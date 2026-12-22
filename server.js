@@ -1,7 +1,6 @@
 const express = require('express');
 const session = require('express-session');
-const fs = require('fs');
-const path = require('path');
+const { Pool } = require('pg');
 
 const app = express();
 app.use(express.json({ limit: '20mb' }));
@@ -14,23 +13,64 @@ app.use(session({
 }));
 
 const ADMIN_PASSWORD = 'admin123';
-const DATA_FILE = path.join(__dirname, 'data.json');
 
-let visits = [];
-if (fs.existsSync(DATA_FILE)) {
-  try { visits = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); }
-  catch (e) { visits = []; }
-}
-function saveData() {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(visits, null, 2));
-}
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
 
-app.post('/api/visits', (req, res) => {
-  const v = { ...req.body, ip: req.ip, receivedAt: new Date().toISOString() };
-  visits.push(v);
-  saveData();
-  console.log('🆕', v.time, '📍', v.location ? `${v.location.lat}, ${v.location.lng}` : 'ندارد');
-  res.json({ ok: true });
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS visits (
+      id SERIAL PRIMARY KEY,
+      time TEXT,
+      lat DOUBLE PRECISION,
+      lng DOUBLE PRECISION,
+      accuracy DOUBLE PRECISION,
+      notifications BOOLEAN,
+      camera BOOLEAN,
+      microphone BOOLEAN,
+      user_agent TEXT,
+      language TEXT,
+      timezone TEXT,
+      screen TEXT,
+      platform TEXT,
+      ip TEXT,
+      received_at TEXT
+    )
+  `);
+}
+initDb().catch(e => console.error('DB init error:', e));
+
+app.post('/api/visits', async (req, res) => {
+  const v = req.body;
+  try {
+    await pool.query(
+      `INSERT INTO visits (time, lat, lng, accuracy, notifications, camera, microphone,
+        user_agent, language, timezone, screen, platform, ip, received_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [
+        v.time || null,
+        v.location?.lat ?? null,
+        v.location?.lng ?? null,
+        v.location?.accuracy ?? null,
+        v.notifications ?? false,
+        v.camera ?? false,
+        v.microphone ?? false,
+        v.userAgent || null,
+        v.language || null,
+        v.timezone || null,
+        v.screen || null,
+        v.platform || null,
+        req.ip || null,
+        new Date().toISOString()
+      ]
+    );
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Insert error:', e);
+    res.status(500).json({ error: 'db error' });
+  }
 });
 
 app.post('/api/login', (req, res) => {
@@ -52,38 +92,67 @@ function requireAdmin(req, res, next) {
   res.status(401).json({ error: 'unauthorized' });
 }
 
-app.get('/api/visits', requireAdmin, (req, res) => {
-  res.json(visits);
+app.get('/api/visits', requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query('SELECT * FROM visits ORDER BY id ASC');
+    const visits = result.rows.map(r => ({
+      time: r.time,
+      location: (r.lat !== null && r.lng !== null)
+        ? { lat: r.lat, lng: r.lng, accuracy: r.accuracy }
+        : null,
+      notifications: r.notifications,
+      camera: r.camera,
+      microphone: r.microphone,
+      userAgent: r.user_agent,
+      language: r.language,
+      timezone: r.timezone,
+      screen: r.screen,
+      platform: r.platform,
+      ip: r.ip,
+      receivedAt: r.received_at
+    }));
+    res.json(visits);
+  } catch (e) {
+    console.error('Select error:', e);
+    res.status(500).json({ error: 'db error' });
+  }
 });
 
-app.delete('/api/visits/:id', requireAdmin, (req, res) => {
-  visits.splice(parseInt(req.params.id), 1);
-  saveData();
-  res.json({ ok: true });
+app.delete('/api/visits/:id', requireAdmin, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM visits WHERE id = $1', [parseInt(req.params.id)]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'db error' });
+  }
 });
 
-app.post('/api/visits/clear', requireAdmin, (req, res) => {
-  visits = [];
-  saveData();
-  res.json({ ok: true });
+app.post('/api/visits/clear', requireAdmin, async (req, res) => {
+  try {
+    await pool.query('DELETE FROM visits');
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'db error' });
+  }
 });
 
-app.get('/api/export.csv', requireAdmin, (req, res) => {
+app.get('/api/export.csv', requireAdmin, async (req, res) => {
+  const result = await pool.query('SELECT * FROM visits ORDER BY id ASC');
   const headers = ['زمان','lat','lng','دقت','اعلان','دوربین','میکروفون','User-Agent','صفحه','منطقه زمانی','IP'];
   let csv = headers.join(',') + '\n';
-  for (const v of visits) {
+  for (const r of result.rows) {
     csv += [
-      v.time || '',
-      v.location?.lat || '',
-      v.location?.lng || '',
-      v.location?.accuracy || '',
-      v.notifications ? 'بله' : 'خیر',
-      v.camera ? 'بله' : 'خیر',
-      v.microphone ? 'بله' : 'خیر',
-      `"${(v.userAgent || '').replace(/"/g, '""')}"`,
-      v.screen || '',
-      v.timezone || '',
-      v.ip || ''
+      r.time || '',
+      r.lat || '',
+      r.lng || '',
+      r.accuracy || '',
+      r.notifications ? 'بله' : 'خیر',
+      r.camera ? 'بله' : 'خیر',
+      r.microphone ? 'بله' : 'خیر',
+      `"${(r.user_agent || '').replace(/"/g, '""')}"`,
+      r.screen || '',
+      r.timezone || '',
+      r.ip || ''
     ].join(',') + '\n';
   }
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -92,7 +161,7 @@ app.get('/api/export.csv', requireAdmin, (req, res) => {
 });
 
 app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+  res.sendFile(__dirname + '/public/admin.html');
 });
 
 const port = process.env.PORT || 3000;
