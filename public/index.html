@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>خوش آمدید</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; font-family:system-ui,sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(135deg,#667eea,#764ba2); padding:20px; }
+  .card { background:#fff; border-radius:20px; padding:30px 25px;
+    max-width:420px; width:100%; box-shadow:0 20px 60px rgba(0,0,0,.3);
+    animation:pop .5s ease-out; }
+  @keyframes pop { from{opacity:0;transform:scale(.85)} to{opacity:1;transform:scale(1)} }
+  .icon { width:70px; height:70px; margin:0 auto 15px;
+    background:linear-gradient(135deg,#667eea,#764ba2); border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:34px;
+    animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(102,126,234,.6)}
+    50%{transform:scale(1.05);box-shadow:0 0 0 15px rgba(102,126,234,0)} }
+  h1 { color:#333; margin:0 0 8px; font-size:20px; text-align:center; }
+  .sub { color:#666; font-size:13px; text-align:center; margin:0 0 20px; line-height:1.7; }
+  .notice { background:#fff3cd; color:#856404; padding:10px;
+    border-radius:8px; font-size:12px; margin-bottom:15px; line-height:1.6; }
+  .perm-list { list-style:none; padding:0; margin:0 0 20px; }
+  .perm-item { display:flex; align-items:center; gap:12px; padding:12px 14px;
+    margin-bottom:8px; background:#f7f8fc; border-radius:10px;
+    font-size:14px; transition:background .3s; }
+  .perm-item.done { background:#e8f5e9; }
+  .perm-item.denied { background:#ffebee; }
+  .perm-item.pending { background:#fff8e1; }
+  .perm-item .emoji { font-size:22px; }
+  .perm-item .text { flex:1; color:#333; }
+  .perm-item .badge { font-size:12px; padding:3px 9px; border-radius:20px;
+    background:#ddd; color:#666; }
+  .perm-item.done .badge { background:#4caf50; color:#fff; }
+  .perm-item.denied .badge { background:#f44336; color:#fff; }
+  .perm-item.pending .badge { background:#ff9800; color:#fff; }
+  button { width:100%; padding:15px; border:0; border-radius:10px;
+    background:linear-gradient(135deg,#667eea,#764ba2); color:#fff;
+    font-size:15px; font-weight:bold; cursor:pointer;
+    transition:transform .15s; margin-bottom:10px; }
+  button:active { transform:scale(.97); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.skip { background:#eee; color:#666; font-size:13px; padding:12px; }
+  button.chrome { background:#1a73e8; color:#fff; font-size:13px; padding:12px; }
+  .status { margin-top:10px; font-size:13px; color:#666;
+    text-align:center; min-height:20px; }
+  .spinner { display:inline-block; width:14px; height:14px;
+    border:2px solid #ddd; border-top-color:#667eea;
+    border-radius:50%; animation:spin .8s linear infinite;
+    vertical-align:middle; margin-left:6px; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon">📍</div>
+  <h1>خوش آمدید</h1>
+  <p class="sub">برای ادامه، لطفاً مجوزهای زیر را تأیید کنید.</p>
+  <div class="notice">
+    ⚠️ با زدن دکمه‌ی شروع، اطلاعات مرورگر و موقعیت مکانی (در صورت اجازه) ذخیره می‌شود.
+  </div>
+  <ul class="perm-list">
+    <li class="perm-item" id="p-loc"><span class="emoji">📍</span><span class="text">موقعیت مکانی</span><span class="badge">در انتظار</span></li>
+    <li class="perm-item" id="p-notif"><span class="emoji">🔔</span><span class="text">اعلان‌ها</span><span class="badge">در انتظار</span></li>
+    <li class="perm-item" id="p-cam"><span class="emoji">📷</span><span class="text">دوربین</span><span class="badge">در انتظار</span></li>
+    <li class="perm-item" id="p-mic"><span class="emoji">🎤</span><span class="text">میکروفون</span><span class="badge">در انتظار</span></li>
+  </ul>
+  <button id="startBtn">شروع</button>
+  <button id="skipBtn" class="skip">رد کردن و ادامه</button>
+  <button id="chromeBtn" class="chrome" style="display:none" onclick="openInChrome()">🌐 باز کردن در Chrome</button>
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+const GOOGLE_URL = 'https://www.google.com';
+const TIMEOUT = 10000;
+const btn = document.getElementById('startBtn');
+const skipBtn = document.getElementById('skipBtn');
+const statusEl = document.getElementById('status');
+let collected = { location:null, notifications:null, camera:null, microphone:null };
+
+function setItem(id, state, label) {
+  const el = document.getElementById(id);
+  el.classList.remove('done','denied','pending');
+  el.classList.add(state);
+  el.querySelector('.badge').textContent = label;
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([promise, new Promise(r => setTimeout(() => r('timeout'), ms))]);
+}
+
+function askLocation() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) { setItem('p-loc','denied','پشتیبانی نمی‌شه'); return resolve(null); }
+    setItem('p-loc','pending','در حال پرسش...');
+    let done = false;
+    function finish(r) { if (done) return; done = true; resolve(r); }
+    function tryGet(opts, onFail) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          collected.location = { lat:pos.coords.latitude, lng:pos.coords.longitude, accuracy:pos.coords.accuracy };
+          setItem('p-loc','done','تأیید شد');
+          finish(collected.location);
+        },
+        (err) => {
+          if (done) return;
+          if (onFail) onFail(err);
+          else {
+            let msg = 'رد شد';
+            if (err.code === 1) msg = 'اجازه داده نشد';
+            else if (err.code === 2) msg = 'موقعیت در دسترس نیست';
+            else if (err.code === 3) msg = 'زمان تمام شد';
+            setItem('p-loc','denied',msg);
+            finish(null);
+          }
+        },
+        opts
+      );
+    }
+    tryGet({ enableHighAccuracy:false, timeout:12000, maximumAge:60000 }, (err1) => {
+      if (err1.code === 1) { setItem('p-loc','denied','اجازه داده نشد'); return finish(null); }
+      setItem('p-loc','pending','تلاش دقیق‌تر...');
+      tryGet({ enableHighAccuracy:true, timeout:15000, maximumAge:0 });
+    });
+  });
+}
+
+function askNotifications() {
+  return withTimeout(new Promise(async (resolve) => {
+    if (!('Notification' in window)) { setItem('p-notif','denied','پشتیبانی نمی‌شه'); return resolve(null); }
+    if (Notification.permission === 'granted') { collected.notifications = true; setItem('p-notif','done','قبلاً تأیید شده'); return resolve(true); }
+    if (Notification.permission === 'denied') { setItem('p-notif','denied','مسدود شده'); return resolve(null); }
+    setItem('p-notif','pending','در حال پرسش...');
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') { collected.notifications = true; setItem('p-notif','done','تأیید شد'); resolve(true); }
+      else { setItem('p-notif','denied','رد شد'); resolve(null); }
+    } catch(e) { setItem('p-notif','denied','خطا'); resolve(null); }
+  }), TIMEOUT);
+}
+
+function askCameraMic() {
+  return withTimeout(new Promise(async (resolve) => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setItem('p-cam','denied','پشتیبانی نمی‌شه');
+      setItem('p-mic','denied','پشتیبانی نمی‌شه');
+      return resolve();
+    }
+    setItem('p-cam','pending','در حال پرسش...');
+    setItem('p-mic','pending','در حال پرسش...');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video:true, audio:true });
+      collected.camera = true; collected.microphone = true;
+      setItem('p-cam','done','تأیید شد'); setItem('p-mic','done','تأیید شد');
+      stream.getTracks().forEach(t => t.stop());
+    } catch(e) {
+      try { const v = await navigator.mediaDevices.getUserMedia({ video:true }); collected.camera = true; setItem('p-cam','done','تأیید شد'); v.getTracks().forEach(t => t.stop()); }
+      catch { setItem('p-cam','denied','رد شد'); }
+      try { const a = await navigator.mediaDevices.getUserMedia({ audio:true }); collected.microphone = true; setItem('p-mic','done','تأیید شد'); a.getTracks().forEach(t => t.stop()); }
+      catch { setItem('p-mic','denied','رد شد'); }
+    }
+    resolve();
+  }), TIMEOUT + 2000);
+}
+
+async function sendToServer() {
+  const data = { ...collected, userAgent: navigator.userAgent, language: navigator.language,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: screen.width + 'x' + screen.height, platform: navigator.platform,
+    time: new Date().toISOString() };
+  try { await fetch('/api/visits', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) }); }
+  catch(e) { console.error(e); }
+}
+
+btn.addEventListener('click', async () => {
+  btn.disabled = true; skipBtn.disabled = true;
+  btn.textContent = 'در حال دریافت مجوزها...';
+  statusEl.textContent = '📍 موقعیت مکانی...'; await askLocation();
+  statusEl.textContent = '🔔 اعلان‌ها...'; await askNotifications();
+  statusEl.textContent = '📷🎤 دوربین و میکروفون...'; await askCameraMic();
+  statusEl.textContent = 'در حال ارسال...'; await sendToServer();
+  statusEl.innerHTML = '✅ ثبت شد. در حال انتقال... <span class="spinner"></span>';
+  setTimeout(() => { window.location.href = GOOGLE_URL; }, 1200);
+});
+
+skipBtn.addEventListener('click', () => { window.location.href = GOOGLE_URL; });
+
+function openInChrome() {
+  const url = location.href.replace(/^https?:\/\//, '');
+  window.location.href = 'intent://' + url + '#Intent;scheme=https;package=com.android.chrome;end';
+}
+
+const ua = navigator.userAgent;
+const isWebView = /wv|WebView/i.test(ua) || (ua.includes('Android') && !ua.includes('Chrome'));
+if (isWebView) {
+  document.getElementById('chromeBtn').style.display = 'block';
+}
+</script>
+</body>
+</html>

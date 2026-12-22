@@ -1,0 +1,20 @@
+[
+  {
+    "location": {
+      "lat": 33.6226072,
+      "lng": 50.0462021,
+      "accuracy": 400
+    },
+    "notifications": null,
+    "camera": true,
+    "microphone": true,
+    "userAgent": "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.107 Mobile Safari/537.36",
+    "language": "fa",
+    "timezone": "Asia/Tehran",
+    "screen": "360x820",
+    "platform": "Linux aarch64",
+    "time": "2026-12-22T20:38:15.641Z",
+    "ip": "::1",
+    "receivedAt": "2026-12-22T20:38:15.797Z"
+  }
+]

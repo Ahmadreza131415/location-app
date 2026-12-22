@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پنل مدیریت</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:#f0f2f5; color:#333; }
+  .login-wrap { min-height:100vh; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(135deg,#667eea,#764ba2); }
+  .login-card { background:#fff; padding:35px 30px; border-radius:16px;
+    width:320px; box-shadow:0 20px 60px rgba(0,0,0,.3); text-align:center; }
+  .login-card h2 { margin:0 0 20px; }
+  .login-card input { width:100%; padding:12px; border:1px solid #ddd; border-radius:8px;
+    font-size:15px; margin-bottom:12px; text-align:center; }
+  .login-card button { width:100%; padding:12px; border:0; border-radius:8px;
+    background:linear-gradient(135deg,#667eea,#764ba2); color:#fff;
+    font-size:15px; font-weight:bold; cursor:pointer; }
+  .login-card .err { color:#e53935; font-size:13px; margin-top:10px; min-height:18px; }
+  .dashboard { display:none; padding:20px; max-width:1400px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:20px; flex-wrap:wrap; gap:10px; }
+  header h1 { margin:0; font-size:20px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .actions button { padding:8px 14px; border:0; border-radius:8px; cursor:pointer;
+    background:#fff; color:#333; font-size:13px; box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  .actions button.danger { background:#e53935; color:#fff; }
+  .actions button.primary { background:#667eea; color:#fff; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+    gap:12px; margin-bottom:20px; }
+  .stat { background:#fff; padding:16px; border-radius:12px;
+    box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .stat .num { font-size:26px; font-weight:bold; color:#667eea; }
+  .stat .label { font-size:12px; color:#888; margin-top:4px; }
+  .layout { display:grid; grid-template-columns:1fr 1.2fr; gap:16px; }
+  @media (max-width:900px) { .layout { grid-template-columns:1fr; } }
+  .panel { background:#fff; border-radius:12px; padding:16px;
+    box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .panel h3 { margin:0 0 12px; font-size:15px; color:#555; }
+  #map { height:300px; border-radius:10px; }
+  .visit-list { list-style:none; padding:0; margin:0; max-height:500px; overflow-y:auto; }
+  .visit-item { padding:12px 14px; border-radius:10px; margin-bottom:8px;
+    background:#f7f8fc; cursor:pointer; transition:all .15s;
+    border:2px solid transparent; }
+  .visit-item:hover { background:#eef0f8; }
+  .visit-item.active { border-color:#667eea; background:#eef0f8; }
+  .visit-item .row1 { display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:6px; }
+  .visit-item .idx { font-weight:bold; color:#667eea; }
+  .visit-item .time { font-size:12px; color:#666; }
+  .visit-item .row2 { font-size:12px; color:#888; display:flex; gap:8px; flex-wrap:wrap; }
+  .visit-item .pill { background:#fff; padding:2px 8px; border-radius:12px; }
+  .detail { background:#fff; border-radius:12px; padding:20px;
+    box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .detail .empty { text-align:center; padding:40px; color:#999; }
+  .detail h2 { margin:0 0 16px; font-size:17px; color:#333; }
+  .detail-grid { display:grid; grid-template-columns:140px 1fr; gap:10px;
+    font-size:13px; margin-bottom:16px; }
+  .detail-grid .key { color:#888; }
+  .detail-grid .val { color:#333; word-break:break-word; }
+  .detail-grid .val.yes { color:#2e7d32; font-weight:bold; }
+  .detail-grid .val.no { color:#c62828; }
+  .filters { margin-bottom:12px; }
+  .filters input { width:100%; padding:10px 12px; border:1px solid #ddd;
+    border-radius:8px; font-size:14px; }
+  .del-btn { background:#fee; color:#c62828; border:0; border-radius:6px;
+    padding:6px 12px; cursor:pointer; font-size:12px; margin-top:10px; }
+  .open-map-btn { display:inline-block; background:#667eea; color:#fff;
+    padding:6px 12px; border-radius:6px; font-size:12px;
+    text-decoration:none; margin-left:8px; }
+</style>
+</head>
+<body>
+
+<div class="login-wrap" id="loginWrap">
+  <div class="login-card">
+    <h2>🔐 ورود مدیریت</h2>
+    <input type="password" id="password" placeholder="رمز عبور" />
+    <button onclick="doLogin()">ورود</button>
+    <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<div class="dashboard" id="dashboard">
+  <header>
+    <h1>📊 پنل مدیریت</h1>
+    <div class="actions">
+      <button onclick="loadData()">🔄 رفرش</button>
+      <button class="primary" onclick="location.href='/api/export.csv'">📥 CSV</button>
+      <button class="danger" onclick="clearAll()">🗑️ پاک کردن همه</button>
+      <button onclick="logout()">🚪 خروج</button>
+    </div>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="layout">
+    <div>
+      <div class="panel" style="margin-bottom:16px;">
+        <h3>🗺️ نقشه</h3>
+        <div id="map"></div>
+      </div>
+      <div class="panel">
+        <h3>📋 لیست ورودها (روی هر کدوم کلیک کن)</h3>
+        <div class="filters">
+          <input id="search" placeholder="🔍 جستجو..." oninput="renderList()" />
+        </div>
+        <ul class="visit-list" id="visitList"></ul>
+      </div>
+    </div>
+    <div class="detail" id="detailPanel">
+      <div class="empty">👈 روی یکی از ورودها کلیک کن تا جزئیاتش رو ببینی</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let allVisits = [], map = null, markersLayer = null, selectedIdx = null;
+
+async function doLogin() {
+  const pass = document.getElementById('password').value;
+  const err = document.getElementById('loginErr');
+  err.textContent = '';
+  try {
+    const r = await fetch('/api/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ password: pass }) });
+    const data = await r.json();
+    if (data.ok) {
+      document.getElementById('loginWrap').style.display = 'none';
+      document.getElementById('dashboard').style.display = 'block';
+      initMap();
+      loadData();
+    } else { err.textContent = data.error || 'رمز اشتباه'; }
+  } catch(e) { err.textContent = 'خطا: ' + e.message; }
+}
+async function logout() { await fetch('/api/logout', { method:'POST' }); location.reload(); }
+
+async function loadData() {
+  const r = await fetch('/api/visits');
+  if (r.status === 401) { location.reload(); return; }
+  allVisits = await r.json();
+  renderStats(); renderMap(); renderList();
+  if (selectedIdx !== null && allVisits[selectedIdx]) showDetail(selectedIdx);
+}
+
+function renderStats() {
+  const total = allVisits.length;
+  const withLoc = allVisits.filter(v => v.location).length;
+  const withCam = allVisits.filter(v => v.camera).length;
+  const withMic = allVisits.filter(v => v.microphone).length;
+  const today = allVisits.filter(v => new Date(v.time).toDateString() === new Date().toDateString()).length;
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="num">${total}</div><div class="label">کل بازدید</div></div>
+    <div class="stat"><div class="num">${withLoc}</div><div class="label">با موقعیت</div></div>
+    <div class="stat"><div class="num">${withCam}</div><div class="label">با دوربین</div></div>
+    <div class="stat"><div class="num">${withMic}</div><div class="label">با میکروفون</div></div>
+    <div class="stat"><div class="num">${today}</div><div class="label">امروز</div></div>`;
+}
+
+function initMap() {
+  map = L.map('map').setView([35.6892, 51.3890], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'© OpenStreetMap', maxZoom:19 }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+
+function renderMap() {
+  if (!markersLayer) return;
+  markersLayer.clearLayers();
+  document.getElementById('map').style.display = 'block';
+  const points = allVisits.filter(v => v.location);
+  if (points.length === 0) return;
+  const latlngs = [];
+  points.forEach((v) => {
+    const ll = [v.location.lat, v.location.lng];
+    latlngs.push(ll);
+    const idx = allVisits.indexOf(v);
+    L.marker(ll).addTo(markersLayer)
+      .on('click', () => showDetail(idx))
+      .bindPopup(`<b>#${idx+1}</b><br>${new Date(v.time).toLocaleString('fa-IR')}`);
+  });
+  if (latlngs.length === 1) map.setView(latlngs[0], 13);
+  else map.fitBounds(latlngs, { padding:[30,30] });
+}
+
+function renderList() {
+  const q = document.getElementById('search').value.toLowerCase();
+  const ul = document.getElementById('visitList');
+  if (allVisits.length === 0) {
+    ul.innerHTML = '<li style="text-align:center;padding:30px;color:#999;">هنوز بازدیدی ثبت نشده</li>';
+    return;
+  }
+  const items = allVisits.map((v, i) => ({v, i}))
+    .filter(({v}) => !q || JSON.stringify(v).toLowerCase().includes(q))
+    .reverse();
+  ul.innerHTML = items.map(({v, i}) => {
+    const active = selectedIdx === i ? 'active' : '';
+    const loc = v.location ? `📍 ${v.location.lat.toFixed(3)}, ${v.location.lng.toFixed(3)}` : '📍 ندارد';
+    return `<li class="visit-item ${active}" onclick="showDetail(${i})">
+      <div class="row1"><span class="idx">#${i+1}</span>
+        <span class="time">${v.time ? new Date(v.time).toLocaleString('fa-IR') : '—'}</span></div>
+      <div class="row2"><span class="pill">${loc}</span>
+        <span class="pill">${v.camera?'📷 ✅':'📷 ❌'}</span>
+        <span class="pill">${v.microphone?'🎤 ✅':'🎤 ❌'}</span></div></li>`;
+  }).join('');
+}
+
+function showDetail(idx) {
+  selectedIdx = idx;
+  const v = allVisits[idx];
+  if (!v) return;
+  renderList();
+
+  // نقشه‌ی اصلی رو روی این ورود زوم کن، یا مخفی کن
+  const mapEl = document.getElementById('map');
+  if (v.location) {
+    mapEl.style.display = 'block';
+    if (!map) initMap();
+    map.setView([v.location.lat, v.location.lng], 15);
+    if (markersLayer) markersLayer.clearLayers();
+    L.marker([v.location.lat, v.location.lng]).addTo(markersLayer);
+  } else {
+    mapEl.style.display = 'none';
+  }
+
+  const panel = document.getElementById('detailPanel');
+  const loc = v.location
+    ? `<a class="open-map-btn" href="https://www.google.com/maps?q=${v.location.lat},${v.location.lng}" target="_blank">🗺️ Google Maps</a>
+       ${v.location.lat.toFixed(6)}, ${v.location.lng.toFixed(6)} (دقت: ${Math.round(v.location.accuracy)}m)`
+    : '—';
+
+  panel.innerHTML = `
+    <h2>جزئیات ورود #${idx+1}</h2>
+    <div class="detail-grid">
+      <div class="key">زمان</div><div class="val">${v.time ? new Date(v.time).toLocaleString('fa-IR') : '—'}</div>
+      <div class="key">موقعیت</div><div class="val">${loc}</div>
+      <div class="key">اعلان‌ها</div><div class="val ${v.notifications?'yes':'no'}">${v.notifications?'✅ تأیید':'❌ رد'}</div>
+      <div class="key">دوربین</div><div class="val ${v.camera?'yes':'no'}">${v.camera?'✅ تأیید':'❌ رد'}</div>
+      <div class="key">میکروفون</div><div class="val ${v.microphone?'yes':'no'}">${v.microphone?'✅ تأیید':'❌ رد'}</div>
+      <div class="key">صفحه</div><div class="val">${v.screen || '—'}</div>
+      <div class="key">منطقه زمانی</div><div class="val">${v.timezone || '—'}</div>
+      <div class="key">زبان</div><div class="val">${v.language || '—'}</div>
+      <div class="key">پلتفرم</div><div class="val">${v.platform || '—'}</div>
+      <div class="key">IP</div><div class="val">${v.ip || '—'}</div>
+      <div class="key">User-Agent</div><div class="val" style="font-size:12px;">${v.userAgent || '—'}</div>
+    </div>
+    <button class="del-btn" onclick="deleteOne(${idx})">🗑️ حذف این ورود</button>`;
+}
+
+async function deleteOne(i) {
+  if (!confirm('حذف این رکورد؟')) return;
+  await fetch('/api/visits/' + i, { method:'DELETE' });
+  selectedIdx = null;
+  document.getElementById('detailPanel').innerHTML = '<div class="empty">👈 روی یکی از ورودها کلیک کن</div>';
+  loadData();
+}
+async function clearAll() {
+  if (!confirm('همه رکوردها پاک بشن؟')) return;
+  await fetch('/api/visits/clear', { method:'POST' });
+  selectedIdx = null;
+  document.getElementById('detailPanel').innerHTML = '<div class="empty">👈 روی یکی از ورودها کلیک کن</div>';
+  loadData();
+}
+document.getElementById('password').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+</script>
+</body>
+</html>
