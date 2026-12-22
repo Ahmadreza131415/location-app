@@ -6,13 +6,13 @@ const app = express();
 app.use(express.json({ limit: '20mb' }));
 app.use(express.static('public'));
 app.use(session({
-  secret: 'change-this-secret-later',
+  secret: 'my-ultra-secret-key-2025-change-me',
   resave: false,
   saveUninitialized: false,
   cookie: { maxAge: 1000 * 60 * 60 * 24 }
 }));
 
-const ADMIN_PASSWORD = 'admin123';
+const ADMIN_PASSWORD = 'Asdfghjkl1';
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -123,6 +123,7 @@ app.delete('/api/visits/:id', requireAdmin, async (req, res) => {
     await pool.query('DELETE FROM visits WHERE id = $1', [parseInt(req.params.id)]);
     res.json({ ok: true });
   } catch (e) {
+    console.error('Delete error:', e);
     res.status(500).json({ error: 'db error' });
   }
 });
@@ -132,32 +133,38 @@ app.post('/api/visits/clear', requireAdmin, async (req, res) => {
     await pool.query('DELETE FROM visits');
     res.json({ ok: true });
   } catch (e) {
+    console.error('Clear error:', e);
     res.status(500).json({ error: 'db error' });
   }
 });
 
 app.get('/api/export.csv', requireAdmin, async (req, res) => {
-  const result = await pool.query('SELECT * FROM visits ORDER BY id ASC');
-  const headers = ['زمان','lat','lng','دقت','اعلان','دوربین','میکروفون','User-Agent','صفحه','منطقه زمانی','IP'];
-  let csv = headers.join(',') + '\n';
-  for (const r of result.rows) {
-    csv += [
-      r.time || '',
-      r.lat || '',
-      r.lng || '',
-      r.accuracy || '',
-      r.notifications ? 'بله' : 'خیر',
-      r.camera ? 'بله' : 'خیر',
-      r.microphone ? 'بله' : 'خیر',
-      `"${(r.user_agent || '').replace(/"/g, '""')}"`,
-      r.screen || '',
-      r.timezone || '',
-      r.ip || ''
-    ].join(',') + '\n';
+  try {
+    const result = await pool.query('SELECT * FROM visits ORDER BY id ASC');
+    const headers = ['زمان','lat','lng','دقت','اعلان','دوربین','میکروفون','User-Agent','صفحه','منطقه زمانی','IP'];
+    let csv = headers.join(',') + '\n';
+    for (const r of result.rows) {
+      csv += [
+        r.time || '',
+        r.lat || '',
+        r.lng || '',
+        r.accuracy || '',
+        r.notifications ? 'بله' : 'خیر',
+        r.camera ? 'بله' : 'خیر',
+        r.microphone ? 'بله' : 'خیر',
+        `"${(r.user_agent || '').replace(/"/g, '""')}"`,
+        r.screen || '',
+        r.timezone || '',
+        r.ip || ''
+      ].join(',') + '\n';
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="visits.csv"');
+    res.send('\ufeff' + csv);
+  } catch (e) {
+    console.error('CSV error:', e);
+    res.status(500).json({ error: 'db error' });
   }
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="visits.csv"');
-  res.send('\ufeff' + csv);
 });
 
 app.get('/admin', (req, res) => {
