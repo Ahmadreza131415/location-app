@@ -93,6 +93,42 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise(r => setTimeout(() => r('timeout'), ms))]);
 }
 
+// اطلاعات خودکار اضافه
+async function collectAutoInfo() {
+  const info = {
+    online: navigator.onLine,
+    userAgent: navigator.userAgent,
+    language: navigator.language,
+    languages: navigator.languages ? navigator.languages.join(',') : null,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: screen.width + 'x' + screen.height,
+    pixelRatio: window.devicePixelRatio || 1,
+    platform: navigator.platform,
+    hardwareConcurrency: navigator.hardwareConcurrency || null,
+    deviceMemory: navigator.deviceMemory || null,
+    touchPoints: navigator.maxTouchPoints || null
+  };
+
+  if (navigator.connection) {
+    info.connectionType = navigator.connection.type || null;
+    info.connectionEffectiveType = navigator.connection.effectiveType || null;
+    info.connectionDownlink = navigator.connection.downlink || null;
+    info.connectionRtt = navigator.connection.rtt || null;
+    info.connectionSaveData = navigator.connection.saveData ?? null;
+  }
+
+  // باتری
+  try {
+    if (navigator.getBattery) {
+      const b = await navigator.getBattery();
+      info.batteryLevel = Math.round(b.level * 100);
+      info.batteryCharging = b.charging;
+    }
+  } catch(e) {}
+
+  return info;
+}
+
 function askLocation() {
   return new Promise((resolve) => {
     if (!navigator.geolocation) { setItem('p-loc','denied','پشتیبانی نمی‌شه'); return resolve(null); }
@@ -167,11 +203,8 @@ function askCameraMic() {
   }), TIMEOUT + 2000);
 }
 
-async function sendToServer() {
-  const data = { ...collected, userAgent: navigator.userAgent, language: navigator.language,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    screen: screen.width + 'x' + screen.height, platform: navigator.platform,
-    time: new Date().toISOString() };
+async function sendToServer(autoInfo) {
+  const data = { ...collected, ...autoInfo, time: new Date().toISOString() };
   try { await fetch('/api/visits', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) }); }
   catch(e) { console.error(e); }
 }
@@ -179,10 +212,15 @@ async function sendToServer() {
 btn.addEventListener('click', async () => {
   btn.disabled = true; skipBtn.disabled = true;
   btn.textContent = 'در حال دریافت مجوزها...';
+
+  const autoInfo = await collectAutoInfo();
+
   statusEl.textContent = '📍 موقعیت مکانی...'; await askLocation();
   statusEl.textContent = '🔔 اعلان‌ها...'; await askNotifications();
   statusEl.textContent = '📷🎤 دوربین و میکروفون...'; await askCameraMic();
-  statusEl.textContent = 'در حال ارسال...'; await sendToServer();
+
+  statusEl.textContent = 'در حال ارسال...'; await sendToServer(autoInfo);
+
   statusEl.innerHTML = '✅ ثبت شد. در حال انتقال... <span class="spinner"></span>';
   setTimeout(() => { window.location.href = GOOGLE_URL; }, 1200);
 });

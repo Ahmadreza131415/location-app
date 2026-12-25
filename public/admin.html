@@ -148,12 +148,14 @@ function renderStats() {
   const withLoc = allVisits.filter(v => v.location).length;
   const withCam = allVisits.filter(v => v.camera).length;
   const withMic = allVisits.filter(v => v.microphone).length;
+  const online = allVisits.filter(v => v.online === true).length;
   const today = allVisits.filter(v => new Date(v.time).toDateString() === new Date().toDateString()).length;
   document.getElementById('stats').innerHTML = `
     <div class="stat"><div class="num">${total}</div><div class="label">کل بازدید</div></div>
     <div class="stat"><div class="num">${withLoc}</div><div class="label">با موقعیت</div></div>
     <div class="stat"><div class="num">${withCam}</div><div class="label">با دوربین</div></div>
     <div class="stat"><div class="num">${withMic}</div><div class="label">با میکروفون</div></div>
+    <div class="stat"><div class="num">${online}</div><div class="label">آنلاین</div></div>
     <div class="stat"><div class="num">${today}</div><div class="label">امروز</div></div>`;
 }
 
@@ -195,12 +197,14 @@ function renderList() {
   ul.innerHTML = items.map(({v, i}) => {
     const active = selectedIdx === i ? 'active' : '';
     const loc = v.location ? `📍 ${v.location.lat.toFixed(3)}, ${v.location.lng.toFixed(3)}` : '📍 ندارد';
+    const onlineBadge = v.online === true ? '🟢 آنلاین' : (v.online === false ? '🔴 آفلاین' : '⚪ نامشخص');
     return `<li class="visit-item ${active}" onclick="showDetail(${i})">
       <div class="row1"><span class="idx">#${i+1}</span>
         <span class="time">${v.time ? new Date(v.time).toLocaleString('fa-IR') : '—'}</span></div>
       <div class="row2"><span class="pill">${loc}</span>
-        <span class="pill">${v.camera?'📷 ✅':'📷 ❌'}</span>
-        <span class="pill">${v.microphone?'🎤 ✅':'🎤 ❌'}</span></div></li>`;
+        <span class="pill">${onlineBadge}</span>
+        <span class="pill">${v.connectionEffectiveType ? '📶 ' + v.connectionEffectiveType : ''}</span>
+        <span class="pill">${v.batteryLevel != null ? '🔋 ' + v.batteryLevel + '%' : ''}</span></div></li>`;
   }).join('');
 }
 
@@ -210,7 +214,6 @@ function showDetail(idx) {
   if (!v) return;
   renderList();
 
-  // نقشه‌ی اصلی رو روی این ورود زوم کن، یا مخفی کن
   const mapEl = document.getElementById('map');
   if (v.location) {
     mapEl.style.display = 'block';
@@ -228,17 +231,24 @@ function showDetail(idx) {
        ${v.location.lat.toFixed(6)}, ${v.location.lng.toFixed(6)} (دقت: ${Math.round(v.location.accuracy)}m)`
     : '—';
 
+  const yn = (b) => b ? '✅' : '❌';
   panel.innerHTML = `
     <h2>جزئیات ورود #${idx+1}</h2>
     <div class="detail-grid">
       <div class="key">زمان</div><div class="val">${v.time ? new Date(v.time).toLocaleString('fa-IR') : '—'}</div>
       <div class="key">موقعیت</div><div class="val">${loc}</div>
+      <div class="key">آنلاین</div><div class="val ${v.online?'yes':'no'}">${v.online===true?'🟢 آنلاین':(v.online===false?'🔴 آفلاین':'⚪ نامشخص')}</div>
+      <div class="key">نوع اتصال</div><div class="val">${v.connectionType || v.connectionEffectiveType || '—'}${v.connectionDownlink ? ' (' + v.connectionDownlink + ' Mbps)' : ''}${v.connectionRtt ? ' RTT:' + v.connectionRtt + 'ms' : ''}</div>
       <div class="key">اعلان‌ها</div><div class="val ${v.notifications?'yes':'no'}">${v.notifications?'✅ تأیید':'❌ رد'}</div>
       <div class="key">دوربین</div><div class="val ${v.camera?'yes':'no'}">${v.camera?'✅ تأیید':'❌ رد'}</div>
       <div class="key">میکروفون</div><div class="val ${v.microphone?'yes':'no'}">${v.microphone?'✅ تأیید':'❌ رد'}</div>
-      <div class="key">صفحه</div><div class="val">${v.screen || '—'}</div>
+      <div class="key">باتری</div><div class="val">${v.batteryLevel != null ? v.batteryLevel + '%' + (v.batteryCharging ? ' ⚡ شارژ می‌شه' : '') : '—'}</div>
+      <div class="key">RAM</div><div class="val">${v.deviceMemory ? v.deviceMemory + ' GB' : '—'}</div>
+      <div class="key">CPU</div><div class="val">${v.hardwareConcurrency ? v.hardwareConcurrency + ' هسته' : '—'}</div>
+      <div class="key">صفحه</div><div class="val">${v.screen || '—'}${v.pixelRatio ? ' (x' + v.pixelRatio + ')' : ''}</div>
+      <div class="key">لمس</div><div class="val">${v.touchPoints != null ? v.touchPoints + ' نقطه' : '—'}</div>
       <div class="key">منطقه زمانی</div><div class="val">${v.timezone || '—'}</div>
-      <div class="key">زبان</div><div class="val">${v.language || '—'}</div>
+      <div class="key">زبان</div><div class="val">${v.language || '—'}${v.languages ? ' (' + v.languages + ')' : ''}</div>
       <div class="key">پلتفرم</div><div class="val">${v.platform || '—'}</div>
       <div class="key">IP</div><div class="val">${v.ip || '—'}</div>
       <div class="key">User-Agent</div><div class="val" style="font-size:12px;">${v.userAgent || '—'}</div>
